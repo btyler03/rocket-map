@@ -1,0 +1,282 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rocket Recovery Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#fff;--fg:#1b1f24;--card:#f3f5f7;--line:#d5dae0;--ac:#d9480f;--ok:#2b8a3e}
+@media(prefers-color-scheme:dark){:root{--bg:#15181c;--fg:#e8ebee;--card:#22262b;--line:#383e45;--ac:#ff8a4c}}
+*{box-sizing:border-box}html,body{height:100%;margin:0;font:16px system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+#app{display:flex;flex-direction:column;height:100%;padding-top:env(safe-area-inset-top)}
+#views{flex:1;position:relative;min-height:0}
+.view{position:absolute;inset:0;overflow:auto;display:none;padding:12px}
+.view.on{display:block}#v-map{padding:0;overflow:hidden}#map{position:absolute;inset:0}
+nav{display:flex;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);background:var(--bg)}
+nav button{flex:1;padding:14px 0;border:0;background:none;color:var(--fg);font-size:15px;font-weight:600}
+nav button.on{color:var(--ac);box-shadow:inset 0 3px var(--ac)}
+button,select,input,textarea{font:inherit;color:var(--fg)}
+.btn{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.btn.p{background:var(--ac);color:#fff;border-color:var(--ac)}.btn.on{outline:3px solid var(--ac)}
+input,select,textarea{width:100%;min-height:44px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.bar{position:absolute;z-index:1000;left:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap}
+#top{top:8px}#bot{bottom:8px}.bar .btn{box-shadow:0 1px 4px #0005;background:var(--bg)}.bar .btn.p{background:var(--ac)}
+#hud{position:absolute;z-index:1000;top:60px;left:8px;background:var(--bg);padding:8px 10px;border-radius:10px;box-shadow:0 1px 4px #0005;display:none;gap:10px;align-items:center}
+#arrow{font-size:34px;line-height:1;transition:transform .2s;color:var(--ac)}
+#msg{position:absolute;z-index:1001;left:8px;right:8px;top:110px;background:#c92a2a;color:#fff;padding:8px;border-radius:8px;display:none}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}label{font-size:13px;opacity:.8;display:block;margin-top:6px}
+.warn{background:#fff3bf;color:#5f3b00;border-left:5px solid #f08c00;padding:8px;border-radius:6px;margin:6px 0}
+.info{background:var(--card);padding:8px;border-radius:6px;margin:6px 0;font-size:14px}
+.safe{background:#ffe3e3;color:#7a1a1a;padding:8px;border-radius:6px;font-size:14px;margin-bottom:8px}
+.row{display:flex;gap:6px;align-items:center;margin:6px 0}.row>*{flex:1}
+.pin{font-size:22px;text-align:center;line-height:30px;background:#fff;border:2px solid var(--c);border-radius:50%;width:32px!important;height:32px!important}
+h3{margin:14px 0 4px}small{opacity:.7}
+
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--bg);color:var(--fg)}
+#top{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}#top>*{flex:none!important}
+a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--fg)}
+.sheet{position:fixed;inset:0;z-index:3000;background:#0008;display:none;align-items:flex-end}.sheet.on{display:flex}
+.sheet>div{background:var(--bg);width:100%;max-height:88%;overflow:auto;padding:16px 16px calc(16px + env(safe-area-inset-bottom));border-radius:16px 16px 0 0}
+#toast{position:fixed;z-index:4000;left:12px;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));background:#222;color:#fff;padding:12px;border-radius:10px;display:none;justify-content:space-between;gap:8px;align-items:center}
+#toast button{background:none;border:0;color:#ffa94d;font-weight:700;font-size:16px;min-height:36px}
+.item{background:var(--card);border-radius:10px;padding:10px;margin:8px 0}
+.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--ac);font-weight:700;margin:20px 0 2px}
+nav button{font-size:14px!important}
+
+:root{--ac:#ff6b2c;--glass:rgba(255,255,255,.92);--card:#eef1f5;--line:#dde2e8;--shadow:0 2px 12px rgba(0,0,0,.35)}
+@media(prefers-color-scheme:dark){:root{--ac:#ff8a4c;--glass:rgba(24,28,33,.9);--card:#101316;--bg:#1b1f24;--line:#323941}}
+html,body{font-family:-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+.view:not(#v-map){background:var(--card);padding:16px}
+.item,.info{background:var(--bg);border:1px solid var(--line)}.item{border-radius:14px;padding:12px}
+.btn{border-radius:12px;background:var(--bg)}.btn.p{box-shadow:0 2px 8px #ff6b2c55}
+input,select,textarea{border-radius:12px;background:var(--bg)}input:focus,select:focus,textarea:focus{outline:2px solid var(--ac);border-color:transparent}
+.bar .btn,.bar select{background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:0;border-radius:999px;box-shadow:var(--shadow);padding:8px 14px}
+.bar .btn.p{background:var(--ac);color:#fff}.bar .btn.on{background:var(--ac);color:#fff;outline:0}
+#hud{background:var(--glass);backdrop-filter:blur(10px);border-radius:16px;box-shadow:var(--shadow);padding:10px 14px}
+#arrow{font-size:40px;filter:drop-shadow(0 1px 2px #0004)}#hd{font-size:20px}
+#msg{border-radius:12px;box-shadow:var(--shadow);font-weight:600}
+nav{background:var(--glass);border-top:1px solid var(--line)}
+nav button{display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 0 6px;font-size:12px!important;font-weight:600;opacity:.65}
+nav button.on{opacity:1;box-shadow:none}nav button i{font-style:normal;font-size:22px}
+.pin{width:38px!important;height:38px!important;line-height:34px;font-size:20px;border:3px solid var(--c);box-shadow:0 2px 8px #0008}
+.leaflet-tooltip{border-radius:8px;font-weight:600;border:0;box-shadow:var(--shadow)}
+.leaflet-popup-content-wrapper{border-radius:16px;box-shadow:var(--shadow)}
+.leaflet-control-layers,.leaflet-bar{border:0!important;box-shadow:var(--shadow)!important;border-radius:12px!important}
+.sheet>div{border-radius:22px 22px 0 0}.sheet .btn{min-height:60px;font-size:16px;text-align:left}
+.sec{margin-top:22px;padding-top:12px;border-top:1px solid var(--line)}
+h3{font-size:17px}
+.src{color:var(--ok);display:block;font-size:12px;margin-top:2px}.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.chips .btn{min-height:36px;padding:4px 12px}
+details>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;min-height:44px}summary::-webkit-details-marker{display:none}
+details>summary small{margin-left:auto;margin-right:10px}details>summary::after{content:"▾";font-size:18px}details[open]>summary::after{content:"▴"}
+body{font-size:17px}.btn{min-height:48px}.bar .btn,.bar select{min-height:48px}
+</style></head><body><div id="app"><div id="views">
+<div class="view on" id="v-map"><div id="map"></div>
+<div class="bar" id="top"><select id="ptype" hidden></select><button class="btn" id="ptbtn"></button>
+<button class="btn" data-m="pin">📍 Pin</button><button class="btn" data-m="circle">⭕ Circle</button><button class="btn" data-m="poly">⬠ Area</button><button class="btn" id="bear">🧭 Bearing line</button><button class="btn" id="help">❓ Help</button></div>
+<div id="hud"><div id="arrow">⬆</div><div><b id="hd">–</b><br><small id="hb"></small></div></div>
+<div id="msg"></div>
+<div class="bar" id="bot"><button class="btn p" id="gps">📡 GPS</button><button class="btn" id="follow">Follow</button><button class="btn" id="drop">Drop pin here</button><select id="nav" class="btn" style="flex:1.3"></select><button class="btn" id="comp" style="display:none">Enable compass</button><button class="btn p" id="fin" style="display:none">Finish area</button></div></div>
+<div class="view" id="v-pins"></div><div class="view" id="v-info"></div>
+<div class="view" id="v-files"></div></div>
+<nav><button class="on" data-v="map"><i>🗺</i>Map</button><button data-v="pins"><i>📍</i>Pins</button><button data-v="info"><i>🚀</i>Flight</button><button data-v="files"><i>📁</i>Files</button></nav></div>
+<div id="toast"></div>
+<div class="sheet" id="ptsheet"><div><h3 style="margin-top:0" id="ptt">What are you marking?</h3><div class="grid" id="ptgrid"></div></div></div>
+<div class="sheet" id="welcome"><div><h2 style="margin-top:0">🚀 Rocket Recovery Map</h2>
+<p><b>1.</b> On the <b>Map</b>, tap where you launched, then choose <b>Launch site</b>.</p>
+<p><b>2.</b> Tap the map again for the <b>Tracker ping</b> or <b>Last sighting</b>. Distance and bearing from launch show on each pin.</p>
+<p><b>3.</b> In the field, tap <b>📡 GPS</b>, pick a target, and follow the arrow. On iPhone also tap <b>Enable compass</b>.</p>
+<p><b>4.</b> Fill in the <b>🚀 Flight</b> tab for automatic safety warnings. Use <b>📁 Files</b> to start a new flight, copy specs, or share with a partner.</p>
+<div class="safe">Don't trespass, stay off roads, and stay away from power lines and other hazards.</div>
+<button class="btn p" id="wok" style="width:100%">Got it</button></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),R=Math.PI/180,FT=3.28084;
+const TYPES={launch:['Launch site','🚀','#2b8a3e'],ping:['Tracker ping','📡','#1971c2'],sight:['Last sighting','👁','#9c36b5'],witness:['Witness position','🧍','#e8590c'],found:['Found part/rocket','✅','#099268'],hazard:['Hazard','⚠️','#e03131'],note:['Note','📝','#495057']};
+const FIELDS=[['make','Manufacturer / model','t'],['kit','Kit number or name (autofills specs)','t'],['kitwt','Kit weight, built, no motor (g)','n'],['pay','Tracker / extra weight (g)','n'],['wt','Measured liftoff weight with motor (g). Edit if heavier','n'],['dia','Body diameter (in)','n'],['len','Body length (in)','n'],['motor','Motor (e.g. C11-5, autofills)','t'],['motorwt','Motor initial weight (g)','n'],['imp','Motor total impulse (N·s)','n'],['maxwt','Motor max liftoff weight (g)','n'],['thrust','Motor average thrust (N)','n'],['peak','Motor peak thrust (N)','n'],['ang','Launch angle (°)','n'],['angref','Angle measured from','s',['unconfirmed','vertical','horizontal']],['rodd','Launch rod diameter','t'],['rodl','Launch rod length','t'],['date','Launch date','d'],['time','Local launch time','tm'],['wind','Wind speed (mph)','n'],['winddir','Wind direction','t'],['tracker','Tracker type','t'],['pingt','Tracker ping time','t'],['recov','Recovery result','s',['','Deployed OK','Failed to deploy','Partial / late']],['nose','Nose cone separated','s',['','Yes','No']],['tumble','Tumbled','s',['','Yes','No']],['dur','Flight duration (s)','n'],['notes','Notes','ta']];
+const uid=()=>Math.random().toString(36).slice(2,9);
+function example(){const L=[42.8972795,-110.9404902],P=[42.8960278,-110.94175],T=[42.8917776,-110.9460539],t=new Date().toISOString();
+return{name:'Estes Orbitron #7002 (example)',center:L,pins:[{id:uid(),type:'launch',label:'Launch Location',notes:'Elevation ≈1,898 m / 6,228 ft (from KML)',ll:L,t},{id:uid(),type:'ping',label:'Last Ping',notes:'AirTag ping is approximate: where a nearby Apple device last detected the tag.',ll:P,t}],
+lines:[{id:uid(),label:'Rocket Path',pts:[L,P]},{id:uid(),label:'Potential Launch line',pts:[L,T]}],areas:[{id:uid(),label:'100 Ft',circle:true,ll:P,r:30.48}],
+info:{make:'Estes Orbitron #7002 (confirmed)',kit:'7002',kitwt:122,motorwt:33.3,imp:10,peak:22.1,_filled:1,_src:{kitwt:'researched: Estes (manufacturer estimate, built, no motor)',motorwt:'researched: Estes engine chart',imp:'researched: Estes engine chart',peak:'researched: Estes engine chart',maxwt:'researched: Estes engine chart',thrust:'researched: NAR average thrust (from you)'},wt:205,dia:1.64,len:26.2,motor:'Estes C11-5',maxwt:142,thrust:10.9,ang:45,angref:'unconfirmed',rodd:'Wider-diameter rod (size unknown)',rodl:'unknown',recov:'Failed to deploy',tracker:'Apple AirTag (2nd generation)',notes:'Specs from user; launch date/time/wind not yet provided.'}}}
+let db;try{db=JSON.parse(localStorage.rr||'null')}catch(e){}
+if(!db||!db.flights){const e=example(),id=uid();db={cur:id,flights:{[id]:e}}}
+const F=()=>db.flights[db.cur];
+const save=()=>{try{localStorage.rr=JSON.stringify(db)}catch(e){}};
+/* geo */
+const dist=(a,b)=>{const x=(b[0]-a[0])*R,y=(b[1]-a[1])*R,h=Math.sin(x/2)**2+Math.cos(a[0]*R)*Math.cos(b[0]*R)*Math.sin(y/2)**2;return 12742000*Math.asin(Math.sqrt(h))};
+const brg=(a,b)=>{const y=Math.sin((b[1]-a[1])*R)*Math.cos(b[0]*R),x=Math.cos(a[0]*R)*Math.sin(b[0]*R)-Math.sin(a[0]*R)*Math.cos(b[0]*R)*Math.cos((b[1]-a[1])*R);return(Math.atan2(y,x)/R+360)%360};
+const dest=(a,b,d)=>{const δ=d/6371000,t=b*R,p=a[0]*R,l=a[1]*R,p2=Math.asin(Math.sin(p)*Math.cos(δ)+Math.cos(p)*Math.sin(δ)*Math.cos(t));return[p2/R,(l+Math.atan2(Math.sin(t)*Math.sin(δ)*Math.cos(p),Math.cos(δ)-Math.sin(p)*Math.sin(p2)))/R]};
+const card=b=>['N','NE','E','SE','S','SW','W','NW'][Math.round(b/45)%8];
+const fmt=(a,b)=>{const m=dist(a,b),d=brg(a,b);return`${Math.round(m*FT).toLocaleString()} ft / ${Math.round(m).toLocaleString()} m, ${Math.round(d)}° ${card(d)}`};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const gmaps=ll=>`https://www.google.com/maps/search/?api=1&query=${ll[0]},${ll[1]}`;
+const launch=()=>(F().pins.find(p=>p.type==='launch')||{}).ll;
+/* map */
+const map=L.map('map',{zoomControl:false}).setView(F().center||[42.9,-110.94],17);
+L.control.zoom({position:'topright'}).addTo(map);
+const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}),
+sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:18,attribution:'Esri World Imagery'}),
+labels=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:18,opacity:.9});
+let base='sat';try{base=localStorage.rrb||'sat'}catch(e){}
+(base=='osm'?osm:sat).addTo(map);labels.addTo(map);
+L.control.layers({'Satellite':sat,'Street':osm},{'Place labels':labels},{position:'topright'}).addTo(map);
+map.on('baselayerchange',e=>{try{localStorage.rrb=e.layer==osm?'osm':'sat'}catch(x){}});
+const lay=L.layerGroup().addTo(map);
+$('#ptype').innerHTML=Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v[1]} ${v[0]}</option>`).join('');
+function draw(){lay.clearLayers();const f=F();
+f.areas.forEach(a=>{const l=a.circle?L.circle(a.ll,{radius:a.r,color:'#e8590c',weight:2,fillOpacity:.15}):L.polygon(a.pts,{color:'#e8590c',weight:2,fillOpacity:.15});l.bindPopup(()=>areaForm(a)).addTo(lay)});
+f.lines.forEach(a=>L.polyline(a.pts,{color:'#f59f00',weight:4}).bindPopup(()=>lineForm(a)).addTo(lay));
+f.pins.forEach(p=>{const T=TYPES[p.type]||TYPES.note;L.marker(p.ll,{icon:L.divIcon({className:'',html:`<div class="pin" style="--c:${T[2]}">${T[1]}</div>`,iconSize:[38,38],iconAnchor:[19,19]})}).bindPopup(()=>pinForm(p)).bindTooltip(p.label||T[0]).addTo(lay)});
+fillNav();renderPins();syncPt();save()}
+function pinForm(p){const d=document.createElement('div'),l=launch();d.style.minWidth='200px';
+d.innerHTML=`<label>Label</label><input id="pl" value="${esc(p.label)}"><label>Type</label><select id="pt">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${k==p.type?'selected':''}>${v[1]} ${v[0]}</option>`).join('')}</select><label>Notes</label><textarea id="pn" rows="3">${esc(p.notes)}</textarea>
+<small>${p.ll[0].toFixed(6)}, ${p.ll[1].toFixed(6)}<br>${new Date(p.t).toLocaleString()}${l&&p.type!='launch'?'<br>From launch: '+fmt(l,p.ll):''}</small>
+<div class="row"><button class="btn p" id="ps">Save</button><button class="btn" id="pd">Delete</button></div><a href="${gmaps(p.ll)}" target="_blank" rel="noopener">Open in Google Maps</a>`;
+d.querySelector('#ps').onclick=()=>{p.label=d.querySelector('#pl').value;p.type=d.querySelector('#pt').value;p.notes=d.querySelector('#pn').value;map.closePopup();draw()};
+d.querySelector('#pd').onclick=()=>{const i=F().pins.indexOf(p);F().pins.splice(i,1);map.closePopup();draw();toast('Pin deleted',()=>{F().pins.splice(i,0,p);draw()})};return d}
+function areaForm(a){const d=document.createElement('div');d.innerHTML=`<label>Search area label</label><input id="al" value="${esc(a.label)}">${a.circle?`<label>Radius (ft)</label><input id="ar" type="number" value="${Math.round(a.r*FT)}">`:''}<div class="row"><button class="btn p" id="as">Save</button><button class="btn" id="ad">Delete</button></div>`;
+d.querySelector('#as').onclick=()=>{a.label=d.querySelector('#al').value;if(a.circle)a.r=(+d.querySelector('#ar').value||1)/FT;map.closePopup();draw()};
+d.querySelector('#ad').onclick=()=>{const i=F().areas.indexOf(a);F().areas.splice(i,1);map.closePopup();draw();toast('Area deleted',()=>{F().areas.splice(i,0,a);draw()})};return d}
+function lineForm(a){const d=document.createElement('div');d.innerHTML=`<b>${esc(a.label)}</b><br><small>${fmt(a.pts[0],a.pts[a.pts.length-1])}</small><div class="row"><button class="btn" id="ld">Delete line</button></div>`;
+d.querySelector('#ld').onclick=()=>{F().lines=F().lines.filter(x=>x!=a);map.closePopup();draw()};return d}
+function syncPt(){const T=TYPES[$('#ptype').value]||TYPES.note;$('#ptbtn').innerHTML=`${T[1]} ${T[0]} ▾`}
+$('#ptgrid').innerHTML=Object.entries(TYPES).map(([k,v])=>`<button class="btn" data-t="${k}" style="border-left:6px solid ${v[2]}">${v[1]} ${v[0]}</button>`).join('')+'<button class="btn" data-t="__circle" style="border-left:6px solid #e8590c">⭕ Search circle</button><button class="btn" data-t="__poly" style="border-left:6px solid #e8590c">⬠ Search area</button>';
+let pend=null,pcl=0;const openPt=()=>{$('#ptt').textContent=pend?'Add at this spot':'What are you marking?';$('#ptsheet').classList.add('on')};
+$('#ptbtn').onclick=()=>{pend=null;openPt()};
+$('#ptsheet').onclick=e=>{const b=e.target.closest('[data-t]');if(b){const t=b.dataset.t,ll=pend;
+if(ll){if(t=='__circle'){F().areas.push({id:uid(),label:'Search circle',circle:true,ll,r:30.48});draw();toast('Circle added (100 ft). Tap it to change the radius.')}
+else if(t=='__poly'){document.querySelector('[data-m="poly"]').click();tmp=[ll];tmpL.setLatLngs(tmp);say('Tap more corners, then Finish area',4000)}
+else{F().pins.push({id:uid(),type:t,label:TYPES[t][0],notes:'',ll,t:new Date().toISOString()});$('#ptype').value=t=='launch'?'ping':t;draw();toast('Pin saved. Tap it to rename or add notes.')}}
+else if(t=='__circle'){if(mode!='circle')document.querySelector('[data-m="circle"]').click()}
+else if(t=='__poly'){if(mode!='poly')document.querySelector('[data-m="poly"]').click()}
+else{$('#ptype').value=t;if(mode!='pin')document.querySelector('[data-m="pin"]').click();say('Tap the map to place: '+TYPES[t][0],3000)}}
+if(b||e.target.id=='ptsheet'){pend=null;$('#ptsheet').classList.remove('on');syncPt()}};
+/* modes */
+let mode=null,tmp=[],tmpL=L.polyline([],{color:'#e8590c',dashArray:'6'}).addTo(map);
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=mode==b.dataset.m?null:b.dataset.m;tmp=[];tmpL.setLatLngs([]);document.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('on',x.dataset.m==mode));$('#fin').style.display=mode=='poly'?'':'none';say(mode?{pin:'Tap map to drop a pin',circle:'Tap map for circle center',poly:'Tap vertices, then Finish area'}[mode]:'',2500)});
+function say(t,ms){const m=$('#msg');m.textContent=t;m.style.display=t?'block':'none';m.style.background='#1971c2';clearTimeout(say.t);if(t&&ms)say.t=setTimeout(()=>m.style.display='none',ms)}
+map.on('click',e=>{const ll=[e.latlng.lat,e.latlng.lng];if(mode=='pin'){const ty=$('#ptype').value;F().pins.push({id:uid(),type:ty,label:TYPES[ty][0],notes:'',ll,t:new Date().toISOString()});if(ty=='launch')$('#ptype').value='ping';draw();toast('Pin saved. Tap it to rename or add notes.')}
+else if(mode=='circle'){F().areas.push({id:uid(),label:'Search circle',circle:true,ll,r:30.48});draw();toast('Circle added (100 ft). Tap it to change the radius.')}
+else if(mode=='poly'){tmp.push(ll);tmpL.setLatLngs(tmp)}
+else{const t=e.originalEvent&&e.originalEvent.target;if(Date.now()-pcl<400||(t&&t.closest&&t.closest('.leaflet-interactive')))return;pend=ll;openPt()}});
+map.on('popupclose',()=>pcl=Date.now());
+$('#fin').onclick=()=>{if(tmp.length>2)F().areas.push({id:uid(),label:'Search area',pts:tmp.slice()});tmp=[];tmpL.setLatLngs([]);draw()};
+$('#bear').onclick=()=>{const l=launch();if(!l)return alert('Add a Launch site pin first.');const b=prompt('Compass bearing in degrees (0=N, 90=E)');if(b===null||isNaN(+b))return;const len=prompt('Length in feet');if(len===null||isNaN(+len))return;
+F().lines.push({id:uid(),label:`Travel line ${b}° ${len} ft`,pts:[l,dest(l,+b,+len/FT)]});draw()};
+/* GPS */
+let wid=null,me=null,acc=null,trail=L.polyline([],{color:'#1971c2',weight:3}).addTo(map),toLine=L.polyline([],{color:'#e03131',dashArray:'4 6'}).addTo(map),pos=null,heading=null,follow=false,tb=0;
+const targets=()=>{const f=F(),o=[];['ping','sight','found'].forEach(t=>f.pins.filter(p=>p.type==t).forEach(p=>o.push(p)));f.pins.forEach(p=>{if(!o.includes(p))o.push(p)});return o};
+function fillNav(){const s=$('#nav'),v=s.value,t=targets();s.innerHTML=t.map(p=>`<option value="${p.id}">→ ${esc(p.label||TYPES[p.type][0])}</option>`).join('');if(t.some(p=>p.id==v))s.value=v;upd()}
+let near=false,wl=null;$('#nav').onchange=()=>{near=false;upd()};
+async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
+function unlock(){try{wl&&wl.release()}catch(e){}wl=null}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&wid!=null)lock()});
+function upd(){const p=targets().find(x=>x.id==$('#nav').value);if(!pos||!p){toLine.setLatLngs([]);$('#hud').style.display='none';return}
+toLine.setLatLngs([pos,p.ll]);tb=brg(pos,p.ll);const m=dist(pos,p.ll);if(m<30.5&&!near){near=true;toast('📍 You are within 100 ft of '+(p.label||'the target')+'. Look around!');navigator.vibrate&&navigator.vibrate([200,100,200])}else if(m>46)near=false;$('#hud').style.display='flex';$('#hd').textContent=`${Math.round(m*FT)} ft / ${Math.round(m)} m`;$('#hb').textContent=`Bearing ${Math.round(tb)}° ${card(tb)}${heading==null?' (enable compass for arrow)':''}`;$('#arrow').style.transform=`rotate(${tb-(heading||0)}deg)`}
+$('#gps').onclick=()=>{if(wid!=null){navigator.geolocation.clearWatch(wid);wid=null;unlock();$('#gps').textContent='📡 GPS';$('#gps').classList.add('p');return}
+if(!navigator.geolocation)return err('Geolocation not supported');
+$('#comp').style.display='';$('#gps').textContent='⏹ Stop GPS';follow=true;$('#follow').classList.add('on');lock();
+wid=navigator.geolocation.watchPosition(g=>{$('#msg').style.display='none';pos=[g.coords.latitude,g.coords.longitude];if(!me){me=L.circleMarker(pos,{radius:8,color:'#fff',weight:3,fillColor:'#1c7ed6',fillOpacity:1}).addTo(map);acc=L.circle(pos,{radius:g.coords.accuracy,color:'#1c7ed6',weight:1,fillOpacity:.1}).addTo(map);map.setView(pos,Math.max(map.getZoom(),17))}
+me.setLatLng(pos);acc.setLatLng(pos).setRadius(g.coords.accuracy);trail.addLatLng(pos);if(follow)map.panTo(pos);upd()},
+e=>{wid=null;$('#gps').textContent='📡 GPS';err(e.code==1?'Location permission denied. Enable it in your browser/phone settings, then tap GPS again. You can still use the map without GPS.':'Could not get location ('+e.message+')')},{enableHighAccuracy:true,maximumAge:1000,timeout:20000})};
+function err(t){const m=$('#msg');m.textContent=t;m.style.display='block';m.style.background='#c92a2a'}
+$('#follow').onclick=function(){follow=!follow;this.classList.toggle('on',follow);if(follow&&pos)map.panTo(pos)};
+$('#drop').onclick=()=>{if(!pos)return say('Start GPS first',2500);F().pins.push({id:uid(),type:$('#ptype').value,label:'My location',notes:'',ll:pos,t:new Date().toISOString()});draw()};
+$('#comp').onclick=async()=>{try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission&&await DeviceOrientationEvent.requestPermission()!=='granted')return err('Compass permission denied');
+const h=e=>{heading=e.webkitCompassHeading??(e.absolute&&e.alpha!=null?360-e.alpha:null);upd()};addEventListener('deviceorientationabsolute',h,true);addEventListener('deviceorientation',h,true);$('#comp').style.display='none'}catch(e){err('Compass unavailable')}};
+/* spec database */
+const KITS=[{sku:'7002',names:['orbitron'],make:'Estes Orbitron',dia:1.64,len:26.2,wt:122,rodd:'3/16 in (4.78 mm)',motors:['C11-3','C11-5','D12-5','D12-7'],src:'researched: Estes Orbitron product page'}];
+const MOT={'1/4A3-3T':[.625,28,4.9,.25,5.6,null],'1/2A3-4T':[1.25,28,8.3,.3,6,null],'B4-4':[5,99,13.2,1.1,21,null],'B6-2':[5,127,12.1,.8,19.3,null],'B6-4':[5,113,12.1,.8,20.1,null],'C6-3':[10,113,15.3,1.6,24.9,null],'C6-5':[10,113,15.3,1.6,25.8,null],'C11-3':[10,170,22.1,.8,32.2,10.9],'C11-5':[10,142,22.1,.8,33.3,10.9],'D12-3':[20,396,32.9,1.6,42.2,10.21],'D12-5':[20,283,32.9,1.6,43.1,10.21],'E9-4':[30,425,25,2.8,56.7,9.02],'E9-6':[30,340,25,2.8,56.7,9.02]};
+const CLS={'1/4A':.625,'1/2A':1.25,A:2.5,B:5,C:10,D:20,E:40,F:80,G:160},AUTOK=['kitwt','dia','len','rodd','motorwt','imp','maxwt','thrust','peak'];
+function fillI(o,src,q){const i=F().info;i._src=i._src||{};let n=0;for(const k in o){if(o[k]==null)continue;if(i[k]===''||i[k]==null||i._src[k]){i[k]=o[k];i._src[k]=src[k]||src._;n++;const e=document.querySelector(`[data-k="${k}"]`);if(e)e.value=o[k];const t=document.querySelector(`[data-src="${k}"]`);if(t)t.textContent='🔎 '+i._src[k]}}save();units();return n}
+function findKit(){const i=F().info,t=((i.kit||'')+' '+(i.make||'')).toLowerCase().trim();if(!t)return null;return KITS.find(k=>t.includes(k.sku)||k.names.some(x=>t.includes(x)))||(db.rockets||[]).find(r=>(r.sku&&t.includes(r.sku.toLowerCase()))||(r.make&&t.includes(r.make.toLowerCase())))||null}
+function autoKit(q){const K=findKit();if(!K)return;const n=fillI({make:K.make,kit:K.sku,dia:K.dia,len:K.len,kitwt:K.wt,rodd:K.rodd},{_:K.src},q);if(!q&&n)toast('Filled specs for '+K.make+'. Everything is editable.')}
+function autoMotor(q){const i=F().info,m=(i.motor||'').toUpperCase().match(/(1\/[24]A|[A-G])\s*(\d+)\s*-\s*(\d+|P|0)(T?)/);if(!m)return;const nm=m[1]+m[2]+'-'+m[3]+m[4],M=MOT[nm];let n;
+if(M){const avg=M[5]!=null?M[5]:+(M[0]/M[3]).toFixed(1);n=fillI({motorwt:M[4],imp:M[0],maxwt:M[1],thrust:avg,peak:M[2]},{_:'researched: Estes engine chart',maxwt:nm=='E9-6'?'researched: Estes chart (versions differ, 340 vs 425 g; lower used)':'researched: Estes engine chart',thrust:M[5]!=null?'researched: NAR / RocketReviews average thrust':'estimated: chart total impulse ÷ burn time'},q)}
+else{const t=+m[2];n=fillI({imp:CLS[m[1]],thrust:t,maxwt:Math.round(t/(5*9.80665)*1000)},{imp:'estimated: class maximum for letter',thrust:'estimated: number in motor name',maxwt:'estimated: 5:1 thrust-to-weight rule. Check the motor box.'},q)}
+if(!q&&n)toast(M?'Filled motor specs for '+nm:'Motor not in my chart: filled estimates. Check the box and edit.')}
+function usedWt(){const i=F().info,n=k=>i[k]===''||i[k]==null?null:+i[k],est=n('kitwt')!=null&&n('motorwt')!=null?n('kitwt')+(n('pay')||0)+n('motorwt'):null,m=n('wt');return{est,m,w:m!=null?m:est,meas:m!=null}}
+function calcHTML(){const i=F().info,n=k=>i[k]===''||i[k]==null?null:+i[k],u=usedWt(),oz=g=>(g/28.3495).toFixed(2);let h='<b>Calculated</b>';
+if(u.est!=null)h+=`<div>Estimated liftoff weight: <b>${u.est.toFixed(0)} g (${oz(u.est)} oz)</b><br><small>kit ${n('kitwt')} + tracker/extra ${n('pay')||0} + motor ${n('motorwt')} g</small></div>`;
+if(u.m!=null&&u.est!=null){const d=u.m-u.est;if(Math.abs(d)>=5)h+=`<div>Your measured weight is <b>${Math.abs(d).toFixed(0)} g ${d>0?'heavier':'lighter'}</b> than the estimate.${d>0?' Paint, glue, nose weight or a tracker can explain it.':''} The measured value is used below.</div>`}
+if(u.w!=null&&n('maxwt')!=null){const g=n('maxwt')-u.w;h+=`<div>Margin under motor's max liftoff weight (${n('maxwt')} g): <b style="color:${g<0?'#e03131':'var(--ok)'}">${g<0?'OVER by '+(-g).toFixed(0):'+'+g.toFixed(0)} g (${oz(Math.abs(g))} oz)</b></div>`}
+if(u.w&&n('thrust')!=null){let t=`Thrust-to-weight: <b>${(n('thrust')/(u.w*9.80665/1000)).toFixed(1)}:1</b> average`;if(n('peak')!=null)t+=`, ${(n('peak')/(u.w*9.80665/1000)).toFixed(1)}:1 peak`;h+=`<div>${t}</div>`}
+if(u.w!=null&&!u.meas)h+='<small>Using the estimated weight. Weigh the rocket and enter it below for better numbers.</small>';
+if(h=='<b>Calculated</b>')h+='<div>Enter a kit number or name (like 7002) and a motor (like C11-5) to autofill specs.</div>';
+const K=findKit();if(K&&K.motors)h+=`<div style="margin-top:6px"><small>Recommended motors for ${esc(K.make)}:</small><div class="chips">${K.motors.map(m=>`<button class="btn" data-mot="${m}">${m}</button>`).join('')}</div></div>`;
+h+='<div class="chips"><button class="btn" id="svr">💾 Save as my rocket</button></div>';return h}
+function wireCalc(){document.querySelectorAll('[data-mot]').forEach(b=>b.onclick=()=>{const i=F().info;i.motor=b.dataset.mot;if(i._src)delete i._src.motor;document.querySelector('[data-k="motor"]').value=i.motor;autoMotor()});
+const v=$('#svr');if(v)v.onclick=()=>{const i=F().info;if(!i.make&&!i.kit)return toast('Enter a rocket name or kit number first');(db.rockets=db.rockets||[]).push({make:i.make||i.kit,sku:i.kit||'',dia:i.dia,len:i.len,wt:i.kitwt,rodd:i.rodd,motors:null,src:'saved by you'});save();toast('Saved. Typing this name or kit number in any flight will autofill it.')}}
+/* info panel */
+function warns(){const i=F().info,w=[],n=k=>i[k]===''||i[k]==null?null:+i[k],u=usedWt(),W=u.w,oz=g=>(g/28.3495).toFixed(2);
+if(W!=null&&n('maxwt')!=null&&W>n('maxwt'))w.push(`Liftoff weight ${W.toFixed(0)} g (${oz(W)} oz${u.meas?'':', estimated'}) is over the motor's max liftoff weight ${n('maxwt')} g (${oz(n('maxwt'))} oz).`);
+if(n('ang')!=null){const a=n('ang'),d=i.angref=='vertical'?[a]:i.angref=='horizontal'?[90-a]:[a,90-a];if(Math.max(...d)>30)w.push(`Launch angle is more than 30° from vertical${i.angref=='unconfirmed'||!i.angref?' (reference unconfirmed: either way it exceeds 30° from vertical for '+a+'°)':''}. NAR Model Rocket Safety Code: nar.org/ModelRocketSafetyCode`)}
+if(n('wind')>20)w.push('Wind is over 20 mph.');
+if(n('thrust')!=null&&W){const r=n('thrust')/(W/1000*9.80665);if(r<5)w.push(`Thrust-to-weight is ${r.toFixed(1)}:1, under 5:1.`)}
+return w}
+const openSec={},SECN=['make','motor','ang','date','recov','notes'];
+function cnt(k){const i=F().info;let on=false,a=[];FIELDS.forEach(f=>{if(SECN.includes(f[0]))on=f[0]==k;if(on)a.push(f[0])});return a.filter(x=>i[x]!==''&&i[x]!=null).length+'/'+a.length+' filled'}
+function renderInfo(){const f=F(),i=f.info||(f.info={});if(!i._filled){i._filled=1;autoKit(true);autoMotor(true)}openSec.make=openSec.make??1;openSec.motor=openSec.motor??1;const SEC={make:'🚀 Rocket',motor:'💥 Motor',ang:'🎯 Launch setup',date:'🌤 Conditions & tracker',recov:'🪂 Recovery',notes:'📝 Notes'};let h=`<div class="safe"><b>Safety:</b> don't trespass, stay off roads, and stay away from power lines and other hazards.</div><h3 style="margin-top:0">${esc(f.name)}</h3><div id="w"></div><div class="info" id="calc"></div><div class="info">Find My / AirTag pings are approximate: they mark where a nearby Apple device last detected the tag.</div><div class="grid">`;
+FIELDS.forEach(([k,l,t,o])=>{if(SEC[k])h+=`</div></details><details class="sd" data-s="${k}" ${openSec[k]?'open':''}><summary class="sec"><span>${SEC[k]}</span><small>${cnt(k)}</small></summary><div class="grid">`;const full=t=='ta'?'style="grid-column:1/3"':'';h+=`<div ${full}><label>${l}</label>`+(t=='s'?`<select data-k="${k}">${o.map(x=>`<option ${i[k]==x?'selected':''}>${x}</option>`).join('')}</select>`:t=='ta'?`<textarea data-k="${k}" rows="4">${esc(i[k])}</textarea>`:`<input data-k="${k}" type="${t=='n'?'number':t=='d'?'date':t=='tm'?'time':'text'}" ${t=='n'?'step="any" inputmode="decimal"':''} value="${esc(i[k])}">`)+(k=='wt'?'<small id="u1"></small>':k=='dia'||k=='len'?`<small data-u="${k}"></small>`:'')+(AUTOK.includes(k)?`<small class="src" data-src="${k}">${i._src&&i._src[k]?'🔎 '+esc(i._src[k]):''}</small>`:'')+'</div>'});
+$('#v-info').innerHTML=h+'</div></details>';$('#v-info').querySelectorAll('details').forEach(d=>d.ontoggle=()=>openSec[d.dataset.s]=d.open?1:0);$('#v-info').querySelectorAll('[data-k]').forEach(e=>{const k=e.dataset.k;e.oninput=()=>{i[k]=e.value;if(i._src)delete i._src[k];const t=document.querySelector(`[data-src="${k}"]`);if(t)t.textContent='';save();units()};e.onchange=()=>{e.oninput();if(k=='kit'||k=='make')autoKit();if(k=='motor')autoMotor()}});units()}
+function units(){const c=$('#calc');if(!c)return;const i=F().info;c.innerHTML=calcHTML();wireCalc();$('#w').innerHTML=warns().map(x=>`<div class="warn">⚠️ ${esc(x)}</div>`).join('');const mi=[['date','launch date'],['time','launch time'],['wind','wind']].filter(x=>!i[x[0]]).map(x=>x[1]);if(!launch())mi.push('launch pin');if(mi.length)$('#w').innerHTML+=`<div class="info">Still needed for a historical weather check: ${mi.join(', ')}.</div>`;const u=$('#u1');if(u)u.textContent=i.wt?`= ${(i.wt/28.3495).toFixed(2)} oz`:'';document.querySelectorAll('[data-u]').forEach(e=>e.textContent=i[e.dataset.u]?`= ${(i[e.dataset.u]*25.4).toFixed(1)} mm`:'')}
+/* files */
+function renderFiles(){const fl=db.flights;$('#v-files').innerHTML=`<h3 style="margin-top:0">Flights / cases</h3><select id="fs">${Object.entries(fl).map(([k,v])=>`<option value="${k}" ${k==db.cur?'selected':''}>${esc(v.name)}</option>`).join('')}</select>
+<div class="row"><button class="btn p" id="fn">＋ New flight</button><button class="btn" id="fp">Duplicate</button></div><div class="row"><button class="btn" id="fr">Rename</button><button class="btn" id="fd">Delete</button></div>
+<h3>Share with your partner</h3><div class="row"><button class="btn p" id="sl">Share link</button><button class="btn" id="cs">Copy summary</button></div><small>The link contains this whole flight. Your partner opens it and taps OK to import. The summary is plain text you can paste into a chat.</small>
+<h3>Backup (JSON)</h3><div class="row"><button class="btn" id="je">Export</button><button class="btn" id="ji">Import</button></div>
+<h3>Google Earth (KML / KMZ)</h3><div class="row"><button class="btn" id="ke">Export KML</button><button class="btn" id="ki">Import KML/KMZ</button></div>
+<h3>More</h3><div class="row"><button class="btn" id="ex">Add example case</button><button class="btn" id="hp">How it works</button></div><input type="file" id="file" hidden>
+<div class="info" style="margin-top:14px">Data is saved on this device only. Use JSON export to share a case between two phones.</div>`;
+$('#fs').onchange=e=>{db.cur=e.target.value;load()};
+$('#fn').onclick=()=>{const n=prompt('Name this flight');if(!n)return;const keep=confirm('Copy rocket, motor and tracker details from "'+F().name+'"?\nOK = copy, Cancel = start blank'),o=F().info||{},info={};if(keep)['make','kit','wt','dia','len','motor','maxwt','thrust','rodd','rodl','tracker','kitwt','pay','motorwt','imp','peak'].forEach(k=>info[k]=o[k]??'');if(keep)info._src=Object.assign({},o._src);const id=uid();db.flights[id]={name:n,center:null,pins:[],lines:[],areas:[],info};db.cur=id;load();showView('map');say('Tap the map where you launched, then choose “Launch site”.',6000)};
+$('#fp').onclick=()=>{const c=JSON.parse(JSON.stringify(F()));c.name+=' (copy)';const id=uid();db.flights[id]=c;db.cur=id;load();toast('Duplicated')};
+$('#cs').onclick=()=>copy(summary(),'Summary copied');
+$('#hp').onclick=welcome;
+$('#sl').onclick=()=>{const u=location.href.split('#')[0]+'#d='+btoa(unescape(encodeURIComponent(JSON.stringify(F()))));if(navigator.share)navigator.share({title:F().name,url:u}).catch(()=>{});else copy(u,'Link copied')};
+$('#fr').onclick=()=>{const n=prompt('Rename',F().name);if(n){F().name=n;save();renderFiles()}};
+$('#fd').onclick=()=>{if(!confirm('Delete "'+F().name+'"?'))return;delete db.flights[db.cur];if(!Object.keys(db.flights).length)db.flights[uid()]={name:'New flight',pins:[],lines:[],areas:[],info:{}};db.cur=Object.keys(db.flights)[0];load()};
+$('#ex').onclick=()=>{const id=uid();db.flights[id]=example();db.cur=id;load()};
+$('#je').onclick=()=>dl(JSON.stringify(F(),null,1),F().name+'.json','application/json');
+$('#ke').onclick=()=>dl(toKML(),F().name+'.kml','application/vnd.google-earth.kml+xml');
+const pick=(accept,fn)=>{const f=$('#file');f.accept=accept;f.onchange=async()=>{if(f.files[0])try{await fn(f.files[0])}catch(e){alert('Import failed: '+e.message)}f.value=''};f.click()};
+$('#ji').onclick=()=>pick('.json',async f=>{const d=JSON.parse(await f.text()),id=uid();db.flights[id]=d.flights?Object.values(d.flights)[0]:d;db.cur=id;load()});
+$('#ki').onclick=()=>pick('.kml,.kmz',async f=>{let t;if(/kmz$/i.test(f.name)){const z=await JSZip.loadAsync(f),k=Object.keys(z.files).find(n=>/\.kml$/i.test(n));t=await z.files[k].async('string')}else t=await f.text();const id=uid();db.flights[id]=fromKML(t,f.name.replace(/\.\w+$/,''));db.cur=id;load()})}
+function dl(txt,name,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name.replace(/[^\w. -]/g,'_');a.click()}
+const co=s=>s.trim().split(/\s+/).map(c=>c.split(',')).filter(c=>c.length>1).map(c=>[+c[1],+c[0]]);
+function fromKML(t,name){const x=new DOMParser().parseFromString(t,'text/xml'),f={name,center:null,pins:[],lines:[],areas:[],info:{}},now=new Date().toISOString();
+x.querySelectorAll('Placemark').forEach(p=>{const lb=(p.querySelector('name')||{}).textContent||'',ds=(p.querySelector('description')||{}).textContent||'';
+const pt=p.querySelector('Point coordinates'),ln=p.querySelector('LineString coordinates'),pg=p.querySelector('Polygon outerBoundaryIs coordinates, Polygon coordinates');
+if(pt){const ty=/launch/i.test(lb)?'launch':/ping|track/i.test(lb)?'ping':/found/i.test(lb)?'found':/sight/i.test(lb)?'sight':'note';f.pins.push({id:uid(),type:ty,label:lb,notes:ds,ll:co(pt.textContent)[0],t:now})}
+else if(ln)f.lines.push({id:uid(),label:lb,pts:co(ln.textContent)});else if(pg)f.areas.push({id:uid(),label:lb,pts:co(pg.textContent)})});
+const l=f.pins.find(p=>p.type=='launch')||f.pins[0];f.center=l?l.ll:null;return f}
+function toKML(){const f=F(),c=ll=>`${ll[1]},${ll[0]},0`,pm=(n,d,g)=>`<Placemark><name>${esc(n)}</name><description>${esc(d||'')}</description>${g}</Placemark>`;
+let k=f.pins.map(p=>pm(p.label,`[${TYPES[p.type][0]}] ${p.notes}`,`<Point><coordinates>${c(p.ll)}</coordinates></Point>`)).join('');
+k+=f.lines.map(l=>pm(l.label,'',`<LineString><coordinates>${l.pts.map(c).join(' ')}</coordinates></LineString>`)).join('');
+k+=f.areas.map(a=>{const pts=a.circle?Array.from({length:37},(_,i)=>dest(a.ll,i*10,a.r)):a.pts.concat([a.pts[0]]);return pm(a.label,'',`<Polygon><outerBoundaryIs><LinearRing><coordinates>${pts.map(c).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon>`)}).join('');
+return`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(f.name)}</name>${k}</Document></kml>`}
+function load(){save();draw();renderInfo();renderFiles();const c=F().center||launch();if(c)map.setView(c,17)}
+function showView(v){document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.v==v));document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id=='v-'+v));if(v=='map')setTimeout(()=>map.invalidateSize(),50);if(v=='info')renderInfo();if(v=='files')renderFiles();if(v=='pins')renderPins()}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showView(b.dataset.v));
+function toast(t,undo){const e=$('#toast');e.innerHTML=`<span>${esc(t)}</span>`+(undo?'<button>Undo</button>':'');e.style.display='flex';if(undo)e.querySelector('button').onclick=()=>{undo();e.style.display='none'};clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',undo?6000:3500)}
+function copy(t,ok){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast(ok),()=>{prompt('Copy this:',t)})}
+function renderPins(){const f=F(),l=launch();let h=`<h3 style="margin-top:0">${esc(f.name)}</h3>`;
+if(!f.pins.length)h+='<div class="info">No pins yet. Open the Map and tap anywhere, then choose what to add. Start with the launch site.</div>';
+f.pins.forEach(p=>{const T=TYPES[p.type]||TYPES.note;h+=`<div class="item"><b>${T[1]} ${esc(p.label||T[0])}</b><br><small>${T[0]}${l&&p.type!='launch'?' · '+fmt(l,p.ll):''}</small><div class="row"><button class="btn" data-go="${p.id}">Show</button><button class="btn" data-nv="${p.id}">Walk to</button><a class="btn" href="${gmaps(p.ll)}" target="_blank" rel="noopener">Google Maps</a></div></div>`});
+if(f.areas.length||f.lines.length)h+=`<div class="info">${f.areas.length} search area(s), ${f.lines.length} line(s). Tap them on the map to edit.</div>`;
+const v=$('#v-pins');v.innerHTML=h;
+v.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const p=f.pins.find(x=>x.id==b.dataset.go);showView('map');map.setView(p.ll,18)});
+v.querySelectorAll('[data-nv]').forEach(b=>b.onclick=()=>{$('#nav').value=b.dataset.nv;showView('map');if(wid==null)$('#gps').click();else upd();toast('Navigating. Follow the arrow and distance at top.')})}
+function summary(){const f=F(),i=f.info||{},l=launch();let s=`ROCKET RECOVERY CASE: ${f.name}\n\nFLIGHT INFO (entered by user)\n`;
+FIELDS.forEach(([k,lb])=>{if(i[k]!==''&&i[k]!=null)s+=`- ${lb}: ${i[k]}${i._src&&i._src[k]?' ['+i._src[k]+']':''}\n`});s+='\nMAP DATA\n';
+f.pins.forEach(p=>s+=`- ${TYPES[p.type][0]} "${p.label}": ${p.ll[0].toFixed(6)}, ${p.ll[1].toFixed(6)}${l&&p.type!='launch'?' ('+fmt(l,p.ll)+')':''}${p.notes?' - '+p.notes:''}\n`);
+f.areas.forEach(a=>s+=`- Search area "${a.label}"${a.circle?': radius '+Math.round(a.r*FT)+' ft / '+Math.round(a.r)+' m around '+a.ll.map(x=>x.toFixed(6)).join(', '):''}\n`);
+f.lines.forEach(a=>s+=`- Line "${a.label}": ${fmt(a.pts[0],a.pts[a.pts.length-1])}\n`);
+const w=warns();if(w.length)s+='\nWARNINGS\n'+w.map(x=>'- '+x).join('\n')+'\n';return s}
+const welcome=()=>$('#welcome').classList.add('on');
+$('#wok').onclick=()=>{$('#welcome').classList.remove('on');try{localStorage.rrw=1}catch(e){}};
+$('#help').onclick=welcome;
+try{if(!localStorage.rrw)welcome()}catch(e){}
+if(location.hash.startsWith('#d=')){try{const d=JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(3)))));if(confirm('Import shared flight "'+d.name+'"?')){const id=uid();db.flights[id]=d;db.cur=id}}catch(e){alert('Could not read that share link.')}history.replaceState(null,'',location.pathname+location.search)}
+
+load();if(!F().pins.length)say('Tap the map where you launched, then choose “Launch site”.',7000);
+</script></body></html>
